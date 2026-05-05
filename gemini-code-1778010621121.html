@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tradutor Morse - Poderes Totais (Multiplataforma)</title>
+    
+    <!-- MediaPipe Holistic (Rosto, Mãos e Corpo juntos) -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/holistic/holistic.js" crossorigin="anonymous"></script>
+
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 15px;
+            background-color: #0b0c10;
+            color: #c5c6c7;
+            display: flex;
+            justify-content: center;
+        }
+
+        /* RESPONSIVIDADE: Grid se adapta ao tamanho da tela */
+        .container {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            gap: 20px;
+            max-width: 1200px;
+            width: 100%;
+        }
+
+        /* Se a tela for menor que 900px (iPad em pé e Celulares) */
+        @media (max-width: 900px) {
+            .container {
+                grid-template-columns: 1fr; /* Fica tudo em uma coluna */
+            }
+            .camera-area {
+                height: 300px; /* Reduz a altura da câmera em telas menores */
+            }
+        }
+
+        .main-app {
+            background: #1f2833;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 8px 30px rgba(69, 162, 158, 0.2);
+            border: 1px solid #45a29e;
+        }
+
+        h1, h2 { margin-top: 0; color: #66fcf1; font-size: 1.8em; }
+
+        .instructions {
+            background: #0b0c10;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 0.9em;
+            border-left: 4px solid #66fcf1;
+        }
+
+        .instructions ul {
+            margin: 10px 0 0 0;
+            padding-left: 20px;
+            color: #c5c6c7;
+        }
+
+        .instructions strong { color: #45a29e; }
+
+        .camera-area {
+            position: relative;
+            width: 100%;
+            height: 400px;
+            background: #000;
+            border-radius: 8px;
+            overflow: hidden;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2px solid #66fcf1;
+            box-shadow: inset 0 0 20px rgba(102, 252, 241, 0.5);
+        }
+
+        .camera-area video { display: none; }
+        .camera-area canvas {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1);
+        }
+        
+        .loading-text {
+            position: absolute;
+            z-index: 10;
+            font-weight: bold;
+            color: #66fcf1;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-align: center;
+            padding: 0 20px;
+            animation: blink 1.5s infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .input-display-area {
+            background: #0b0c10;
+            padding: 15px;
+            border-radius: 8px;
+            min-height: 80px;
+            margin-bottom: 20px;
+            border: 1px solid #45a29e;
+            word-wrap: break-word;
+        }
+
+        .current-input {
+            font-size: 2em;
+            font-weight: bold;
+            letter-spacing: 5px;
+            color: #ffcc00;
+            min-height: 1.2em;
+        }
+
+        .translated-text {
+            font-size: 1.3em;
+            font-weight: bold;
+            color: #66fcf1;
+            white-space: pre-wrap;
+        }
+
+        /* RESPONSIVIDADE DOS BOTÕES: 3 colunas no PC, 2 no mobile */
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .action-indicator {
+            background-color: #1f2833;
+            color: white;
+            border: 1px solid #45a29e;
+            padding: 10px;
+            font-size: 0.9em;
+            font-weight: bold;
+            border-radius: 8px;
+            text-align: center;
+            transition: all 0.2s;
+        }
+
+        .action-indicator.active { background-color: #66fcf1; color: #000; box-shadow: 0 0 15px #66fcf1; } 
+        .action-indicator.danger-active { background-color: #ff3b30; color: #fff; box-shadow: 0 0 15px #ff3b30; border-color: #ff3b30; } 
+
+        .action-indicator small {
+            display: block;
+            font-weight: normal;
+            font-size: 0.8em;
+            margin-top: 5px;
+            opacity: 0.8;
+        }
+
+        .alphabet-guide {
+            background: #1f2833;
+            padding: 20px;
+            border-radius: 12px;
+            border: 1px solid #45a29e;
+        }
+
+        .alphabet-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .morse-group { display: flex; align-items: center; }
+        .morse-letter { font-weight: bold; font-size: 1.2em; margin-right: 10px; color: #66fcf1; }
+        .morse-code { font-family: monospace; font-size: 1.2em; color: #c5c6c7; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <div class="main-app">
+            <h1>Sistema Gestual Cibernético</h1>
+            
+            <div class="instructions">
+                <strong>Comandos de IA Ativos:</strong>
+                <ul>
+                    <li><strong>TRAÇO (—):</strong> Juntar indicador e polegar (Mão Esquerda)</li>
+                    <li><strong>PONTO (·):</strong> Juntar indicador e polegar (Mão Direita)</li>
+                    <li><strong>ENVIAR LETRA:</strong> Tocar os dois polegares um no outro</li>
+                    <li><strong>ESPAÇO:</strong> Balançar a cabeça ("Não") <strong>OU</strong> Bater palmas</li>
+                    <li><strong>DELETAR LETRA:</strong> Fechar apenas UMA mão (fazer um punho)</li>
+                    <li><strong>DELETAR TUDO:</strong> Fechar as DUAS mãos juntas ao mesmo tempo</li>
+                </ul>
+            </div>
+
+            <div class="camera-area">
+                <div class="loading-text" id="loadingText">Iniciando Sensores Faciais e Manuais... Aguarde.</div>
+                <!-- MUTED é obrigatório para o vídeo rodar no iPad/iPhone Safari -->
+                <video id="videoElement" autoplay playsinline muted></video>
+                <canvas id="canvasElement"></canvas>
+            </div>
+
+            <div class="input-display-area">
+                <p><strong>Texto:</strong> <span class="translated-text" id="translatedWord"></span></p>
+                <div class="current-input" id="currentMorseInput"></div>
+            </div>
+
+            <div class="controls">
+                <div class="action-indicator" id="indDash">Mão Esq <small>Traço (—)</small></div>
+                <div class="action-indicator" id="indDot">Mão Dir <small>Ponto (·)</small></div>
+                <div class="action-indicator" id="indLetra">Letra <small>Tocar Polegares</small></div>
+                <div class="action-indicator" id="indSpace">Espaço <small>Cabeça ou Palma</small></div>
+                <div class="action-indicator" id="indDel">Apagar 1 <small>Fechar 1 Mão</small></div>
+                <div class="action-indicator" id="indClear">Apagar Tudo <small>Fechar 2 Mãos</small></div>
+            </div>
+        </div>
+
+        <div class="alphabet-guide">
+            <h2>Código Morse</h2>
+            <div class="alphabet-grid" id="alphabetGrid"></div>
+        </div>
+    </div>
+
+    <script>
+        const morseAlphabet = {
+            'A': '.-', 'B': '-...', 'C': '-.-.', 'D': '-..', 'E': '.', 'F': '..-.', 'G': '--.', 'H': '....', 'I': '..', 'J': '.---',
+            'K': '-.-', 'L': '.-..', 'M': '--', 'N': '-.', 'O': '---', 'P': '.--.', 'Q': '--.-', 'R': '.-.', 'S': '...', 'T': '-',
+            'U': '..-', 'V': '...-', 'W': '.--', 'X': '-..-', 'Y': '-.--', 'Z': '--..'
+        };
+
+        const codeToLetter = {};
+        for (const letter in morseAlphabet) codeToLetter[morseAlphabet[letter]] = letter;
+
+        const alphabetGrid = document.getElementById('alphabetGrid');
+        const sortedLetters = Object.keys(morseAlphabet).sort();
+        const midPoint = Math.ceil(sortedLetters.length / 2);
+        
+        alphabetGrid.innerHTML = `
+            <div class="alphabet-col">${sortedLetters.slice(0, midPoint).map(l => `<div class="morse-group"><span class="morse-letter">${l}</span><span class="morse-code">${morseAlphabet[l]}</span></div>`).join('')}</div>
+            <div class="alphabet-col">${sortedLetters.slice(midPoint).map(l => `<div class="morse-group"><span class="morse-letter">${l}</span><span class="morse-code">${morseAlphabet[l]}</span></div>`).join('')}</div>
+        `;
+
+        let currentSequence = "";
+        let translatedWord = "";
+
+        const currentInputDisplay = document.getElementById('currentMorseInput');
+        const translatedWordDisplay = document.getElementById('translatedWord');
+        
+        function updateDisplay() {
+            currentInputDisplay.textContent = currentSequence;
+            translatedWordDisplay.textContent = translatedWord;
+        }
+
+        function triggerInput(type) {
+            currentSequence += type;
+            updateDisplay();
+        }
+
+        function finishLetter() {
+            if (currentSequence === "") return;
+            translatedWord += codeToLetter[currentSequence] || "?";
+            currentSequence = "";
+            updateDisplay();
+        }
+
+        function addSpace() {
+            finishLetter(); 
+            if (translatedWord.length > 0 && !translatedWord.endsWith(" ")) {
+                translatedWord += " ";
+                updateDisplay();
+            }
+        }
+
+        function deleteLetter() {
+            if (currentSequence.length > 0) {
+                currentSequence = currentSequence.slice(0, -1);
+            } else if (translatedWord.length > 0) {
+                translatedWord = translatedWord.slice(0, -1);
+            }
+            updateDisplay();
+        }
+
+        function clearAll() {
+            currentSequence = "";
+            translatedWord = "";
+            updateDisplay();
+        }
+
+        // --- SISTEMA DE DETECÇÃO DE BALANÇO DE CABEÇA ---
+        let headShakeHistory = [];
+        let lastShakeTime = 0;
+
+        function detectHeadShake(noseX) {
+            const now = Date.now();
+            if (now - lastShakeTime < 1500) return false;
+
+            headShakeHistory.push(noseX);
+            if (headShakeHistory.length > 15) headShakeHistory.shift();
+
+            if (headShakeHistory.length === 15) {
+                const max = Math.max(...headShakeHistory);
+                const min = Math.min(...headShakeHistory);
+                if (max - min > 0.04) { // Se variou 4% da tela, é um balanço
+                    headShakeHistory = [];
+                    lastShakeTime = now;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // --- INJETAR +300 PONTOS NAS MÃOS ---
+        function drawDetailedDots(canvasCtx, landmarks, width, height) {
+            drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#45a29e', lineWidth: 1});
+            drawLandmarks(canvasCtx, landmarks, {color: '#66fcf1', lineWidth: 1, radius: 3});
+
+            canvasCtx.fillStyle = '#ffffff'; 
+            HAND_CONNECTIONS.forEach(connection => {
+                const start = landmarks[connection[0]], end = landmarks[connection[1]];
+                for (let i = 1; i <= 15; i++) {
+                    const fraction = i / 16;
+                    canvasCtx.beginPath();
+                    canvasCtx.arc((start.x + (end.x - start.x) * fraction) * width, (start.y + (end.y - start.y) * fraction) * height, 1.2, 0, 2 * Math.PI);
+                    canvasCtx.fill();
+                }
+            });
+        }
+
+        function isHandClosed(landmarks) {
+            const wrist = landmarks[0];
+            const tips = [8, 12, 16, 20];
+            const mcps = [5, 9, 13, 17];
+            let closedFingers = 0;
+            for(let i=0; i<4; i++) {
+                const tipDist = Math.hypot(landmarks[tips[i]].x - wrist.x, landmarks[tips[i]].y - wrist.y);
+                const mcpDist = Math.hypot(landmarks[mcps[i]].x - wrist.x, landmarks[mcps[i]].y - wrist.y);
+                if (tipDist < mcpDist) closedFingers++;
+            }
+            return closedFingers >= 3;
+        }
+
+        const videoElement = document.getElementById('videoElement');
+        const canvasElement = document.getElementById('canvasElement');
+        const canvasCtx = canvasElement.getContext('2d');
+        const loadingText = document.getElementById('loadingText');
+
+        let states = { leftPinch: false, rightPinch: false, thumbsTouching: false, clapping: false, headShake: false, leftClosed: false, rightClosed: false, bothClosed: false };
+        const PINCH_THRESH = 0.05, THUMB_THRESH = 0.08, CLAP_THRESH = 0.12;
+
+        function triggerUI(id, active, danger = false) {
+            const el = document.getElementById(id);
+            if(active) el.classList.add(danger ? 'danger-active' : 'active');
+            else el.classList.remove('danger-active', 'active');
+        }
+
+        function onHolisticResults(results) {
+            if(loadingText.style.display !== 'none') loadingText.style.display = 'none';
+
+            canvasElement.width = videoElement.videoWidth;
+            canvasElement.height = videoElement.videoHeight;
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            // MÁSCARA FACIAL CIBERNÉTICA & CABEÇA
+            let currentHeadShake = false;
+            if (results.faceLandmarks) {
+                drawConnectors(canvasCtx, results.faceLandmarks, FACEMESH_TESSELATION, {color: '#66fcf140', lineWidth: 0.5});
+                drawLandmarks(canvasCtx, results.faceLandmarks, {color: '#ffffff', lineWidth: 0, radius: 0.8});
+                
+                // O ponto 1 da face é a ponta do nariz
+                if (detectHeadShake(results.faceLandmarks[1].x)) {
+                    currentHeadShake = true;
+                }
+            }
+
+            let cur = { leftPinch: false, rightPinch: false, thumbsTouch: false, clapping: false, leftClosed: false, rightClosed: false };
+
+            if (results.leftHandLandmarks) {
+                drawDetailedDots(canvasCtx, results.leftHandLandmarks, canvasElement.width, canvasElement.height);
+                cur.leftPinch = Math.hypot(results.leftHandLandmarks[4].x - results.leftHandLandmarks[8].x, results.leftHandLandmarks[4].y - results.leftHandLandmarks[8].y) < PINCH_THRESH;
+                cur.leftClosed = isHandClosed(results.leftHandLandmarks);
+            }
+
+            if (results.rightHandLandmarks) {
+                drawDetailedDots(canvasCtx, results.rightHandLandmarks, canvasElement.width, canvasElement.height);
+                cur.rightPinch = Math.hypot(results.rightHandLandmarks[4].x - results.rightHandLandmarks[8].x, results.rightHandLandmarks[4].y - results.rightHandLandmarks[8].y) < PINCH_THRESH;
+                cur.rightClosed = isHandClosed(results.rightHandLandmarks);
+            }
+
+            if (results.leftHandLandmarks && results.rightHandLandmarks) {
+                cur.thumbsTouch = Math.hypot(results.leftHandLandmarks[4].x - results.rightHandLandmarks[4].x, results.leftHandLandmarks[4].y - results.rightHandLandmarks[4].y) < THUMB_THRESH;
+                cur.clapping = Math.hypot(results.leftHandLandmarks[0].x - results.rightHandLandmarks[0].x, results.leftHandLandmarks[0].y - results.rightHandLandmarks[0].y) < CLAP_THRESH;
+            }
+
+            const isBothClosedNow = cur.leftClosed && cur.rightClosed;
+            const isOneClosedNow = (cur.leftClosed || cur.rightClosed) && !isBothClosedNow;
+
+            // --- AÇÕES ---
+            if (cur.leftPinch && !states.leftPinch && !cur.leftClosed) { triggerInput('-'); triggerUI('indDash', true); } 
+            else if (!cur.leftPinch) triggerUI('indDash', false);
+
+            if (cur.rightPinch && !states.rightPinch && !cur.rightClosed) { triggerInput('.'); triggerUI('indDot', true); } 
+            else if (!cur.rightPinch) triggerUI('indDot', false);
+
+            if (cur.thumbsTouch && !states.thumbsTouching && !cur.clapping) { finishLetter(); triggerUI('indLetra', true); } 
+            else if (!cur.thumbsTouch) triggerUI('indLetra', false);
+
+            // Espaço: Dispara SE bater palma OU SE balançar a cabeça
+            if ((cur.clapping && !states.clapping) || currentHeadShake) { 
+                addSpace(); 
+                triggerUI('indSpace', true); 
+                if (currentHeadShake) setTimeout(() => triggerUI('indSpace', false), 400); // feedback visual rápido para a cabeça
+            } 
+            else if (!cur.clapping && !currentHeadShake) triggerUI('indSpace', false);
+
+            if (isBothClosedNow && !states.bothClosed) { clearAll(); triggerUI('indClear', true, true); } 
+            else if (!isBothClosedNow) triggerUI('indClear', false);
+
+            if (isOneClosedNow && !states.leftClosed && !states.rightClosed && !states.bothClosed) { deleteLetter(); triggerUI('indDel', true, true); } 
+            else if (!isOneClosedNow) triggerUI('indDel', false);
+
+            states.leftPinch = cur.leftPinch;
+            states.rightPinch = cur.rightPinch;
+            states.thumbsTouching = cur.thumbsTouch;
+            states.clapping = cur.clapping;
+            states.leftClosed = cur.leftClosed;
+            states.rightClosed = cur.rightClosed;
+            states.bothClosed = isBothClosedNow;
+
+            canvasCtx.restore();
+        }
+
+        const holistic = new Holistic({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic/${file}`
+        });
+
+        holistic.setOptions({
+            modelComplexity: 1, 
+            smoothLandmarks: true,
+            refineFaceLandmarks: true, 
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        holistic.onResults(onHolisticResults);
+
+        // facingMode: 'user' garante que use a câmera frontal no iPad/Celular
+        const camera = new Camera(videoElement, {
+            onFrame: async () => { await holistic.send({image: videoElement}); },
+            width: 640, height: 480,
+            facingMode: 'user' 
+        });
+        
+        camera.start();
+        updateDisplay();
+    </script>
+</body>
+</html>
